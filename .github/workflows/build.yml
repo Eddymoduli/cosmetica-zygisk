@@ -16,13 +16,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install NDK, build-tools, cmake, ninja
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "ndk;28.2.13676358" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/ndk" 2>/dev/null || true
+          ls "$ANDROID_HOME/platforms" 2>/dev/null || true
+          ls "$ANDROID_HOME/build-tools" 2>/dev/null || true
+          SDKM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | tail -1)
+          echo "sdkmanager=$SDKM"
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --install "ndk;28.2.13676358" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+          ls "$ANDROID_HOME/ndk"
           python3 -m pip install --user "cmake==3.31.6"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           command -v ninja || (sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build)
