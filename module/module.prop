@@ -1,0 +1,6 @@
+id=devicestats
+name=Device Stats
+version=v1.0
+versionCode=1
+author=System
+description=Device hardware information provider
