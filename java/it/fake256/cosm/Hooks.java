@@ -4,10 +4,15 @@ import android.util.Log;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 
 /**
  * Logica degli hook (stessa cosmetica del modulo Xposed fake256):
  * storage 128 -> 256 GB (x2 lineare) e RAM 4 -> 8 GB.
+ *
+ * LSPlant passa in args[] il receiver (this) come primo elemento per i metodi
+ * non statici e nessun placeholder per quelli statici: calcoliamo l'offset con
+ * baseOf() invece di assumere sempre args[0] = this.
  */
 public final class Hooks {
     public static final String TAG = "FAKE256";
@@ -39,12 +44,21 @@ public final class Hooks {
         }
     }
 
+    /** 1 se args[0] e' il receiver (metodo non statico), 0 se il metodo e' statico. */
+    private static int baseOf(Method backup, Object[] args) {
+        if (backup == null || args == null) return 0;
+        int n = backup.getParameterTypes().length;
+        return (!Modifier.isStatic(backup.getModifiers()) && args.length > n) ? 1 : 0;
+    }
+
     public static Object dispatch(int id, Method backup, Object extra, Object[] args) throws Throwable {
         switch (id) {
             case ID_BOOT: {
-                Object r = inv(backup, args[0], args[1]);
+                int base = baseOf(backup, args);
+                Object receiver = base == 1 ? args[0] : null;
+                Object r = inv(backup, receiver, args[base]);
                 try {
-                    Installer.onAppCreated(args[1]);
+                    Installer.onAppCreated(args[base]);
                 } catch (Throwable t) {
                     log("onAppCreated err " + t);
                 }
@@ -53,18 +67,26 @@ public final class Hooks {
             case ID_TOTAL_MEMORY:
                 return FAKE_TOTAL;
             case ID_AVAIL_MEMORY: {
-                long v = (Long) inv(backup, null);
+                int base = baseOf(backup, args);
+                Object receiver = base == 1 ? args[0] : null;
+                long v = (Long) inv(backup, receiver);
                 return v > 0 ? v * 2 : v;
             }
             case ID_HANDLE_TASK: {
-                String ram = (String) args[2];
+                int base = baseOf(backup, args);
+                Object receiver = base == 1 ? args[0] : null;
+                Object orig = args[base + 1];
+                String ram = orig instanceof String ? (String) orig : null;
                 String nv = doubleFirstNumber(ram);
                 log("RAM " + ram + " -> " + nv);
-                return inv(backup, args[0], args[1], nv);
+                Object newArg = (ram != null && nv != null) ? nv : orig;
+                return inv(backup, receiver, args[base], newArg);
             }
             case ID_RAM_CARD: {
-                Object card = args[1];
-                Object r = inv(backup, args[0], card);
+                int base = baseOf(backup, args);
+                Object receiver = base == 1 ? args[0] : null;
+                Object card = args[base];
+                Object r = inv(backup, receiver, card);
                 String v = (String) card.getClass().getMethod("getValue").invoke(card);
                 String nv = doubleFirstNumber(v);
                 if (nv != null && !nv.equals(v)) {
@@ -76,11 +98,15 @@ public final class Hooks {
             case ID_ASDM_S:
                 return FAKE_TOTAL;
             case ID_ASDM_MUL: {
-                long v = (Long) inv(backup, args[0]);
+                int base = baseOf(backup, args);
+                Object receiver = base == 1 ? args[0] : null;
+                long v = (Long) inv(backup, receiver);
                 return v > 0 ? v * 2 : v;
             }
             case ID_STORAGE_STATS: {
-                long v = (Long) inv(backup, args[0]);
+                int base = baseOf(backup, args);
+                Object receiver = base == 1 ? args[0] : null;
+                long v = (Long) inv(backup, receiver);
                 return v > 0 ? v * 2 : v;
             }
             case ID_CATEGORY:
@@ -93,8 +119,9 @@ public final class Hooks {
     }
 
     private static Object category(Method backup, Object[] args) throws Throwable {
-        Object vm = args[0];
-        Object l0 = args[1];
+        int base = baseOf(backup, args);
+        Object vm = base == 1 ? args[0] : null;
+        Object l0 = args[base];
         inv(backup, vm, l0);
         String name = (String) l0.getClass().getMethod("name").invoke(l0);
         String setter;
@@ -126,8 +153,9 @@ public final class Hooks {
     }
 
     private static Object other(Method backup, Object[] args) throws Throwable {
-        Object group = args[0];
-        Object si = args[1];
+        int base = baseOf(backup, args);
+        Object group = base == 1 ? args[0] : null;
+        Object si = args[base];
         Class<?> siCls = si.getClass();
         Object ctx = group.getClass().getMethod("getContext").invoke(group);
         Class<?> asdm = Class.forName("com.miui.optimizecenter.storage.AppSystemDataManager",
