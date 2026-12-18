@@ -44,11 +44,16 @@ public final class Hooks {
         }
     }
 
-    /** 1 se args[0] e' il receiver (metodo non statico), 0 se il metodo e' statico. */
+    /**
+     * 1 se args[0] e' il receiver (metodo non statico), 0 se il metodo e' statico.
+     * Non usiamo Modifier.isStatic: il Method backup restituito da LSPlant puo'
+     * riportare flag di accesso sintetici non affidabili. LSPlant passa un
+     * elemento in piu' (this) solo per i metodi non statici.
+     */
     private static int baseOf(Method backup, Object[] args) {
         if (backup == null || args == null) return 0;
         int n = backup.getParameterTypes().length;
-        return (!Modifier.isStatic(backup.getModifiers()) && args.length > n) ? 1 : 0;
+        return args.length > n ? 1 : 0;
     }
 
     public static Object dispatch(int id, Method backup, Object extra, Object[] args) throws Throwable {
